@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_master_invoice_search" model="ir.ui.view">
+        <field name="name">master.invoice.search</field>
+        <field name="model">master.invoice</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="supplier_id"/>
+                <field name="line_ids" string="Produk" filter_domain="[('line_ids.product_id.name', 'ilike', self)]"/>
+                
+                <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]"/>
+                <filter string="Posted" name="posted" domain="[('state', '=', 'posted')]"/>
+                
+                <filter string="Available (Not Used)" name="available" domain="[('request_id', '=', False), ('state', '=', 'posted')]"/>
+
+                <group expand="0" string="Group By">
+                    <filter string="Importir" name="grp_partner" context="{'group_by': 'partner_id'}"/>
+                    <filter string="Supplier" name="grp_supplier" context="{'group_by': 'supplier_id'}"/>
+                    <filter string="Status" name="grp_state" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_master_invoice_tree" model="ir.ui.view">
+        <field name="name">master.invoice.tree</field>
+        <field name="model">master.invoice</field>
+        <field name="arch" type="xml">
+            <tree decoration-info="state == 'draft'" 
+                  decoration-muted="state == 'cancel'"
+                  decoration-bf="state == 'posted'">
+                <field name="name"/>
+                <field name="doc_date"/>
+                <field name="partner_id"/>
+                <field name="supplier_id"/>
+                <field name="cif" string="Nilai CIF" sum="Total CIF"/>
+                <field name="valuta_id"/>
+                
+                <field name="request_id" optional="show" widget="badge" decoration-info="1"/>
+                
+                <field name="state" widget="badge" 
+                       decoration-info="state == 'draft'" 
+                       decoration-success="state == 'posted'"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_master_invoice_form" model="ir.ui.view">
+        <field name="name">master.invoice.form</field>
+        <field name="model">master.invoice</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_post" string="Confirm (Post)" type="object" class="oe_highlight" 
+                            states="draft"/>
+                    
+                    <button name="action_draft" 
+                            string="Reset to Draft" 
+                            type="object" 
+                            states="cancel,posted"
+                            confirm="Yakin ingin mereset Invoice ini ke Draft? Pastikan tidak ada VO aktif yang menggunakan Invoice ini."/>
+                            
+                    <button name="action_cancel" string="Cancel" type="object" 
+                            states="draft,posted" confirm="Yakin ingin membatalkan invoice ini?"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,posted"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_vo" 
+                                type="object" 
+                                class="oe_stat_button" 
+                                icon="fa-file-text-o"
+                                attrs="{'invisible': [('request_id', '=', False)]}">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Used in</span>
+                                <span class="o_stat_text">VO / KSO</span>
+                            </div>
+                        </button>
+
+                        <button name="action_view_ls" 
+                                type="object" 
+                                class="oe_stat_button" 
+                                icon="fa-truck"
+                                attrs="{'invisible': [('ls_count', '=', 0)]}">
+                            <field name="ls_count" widget="statinfo" string="Laporan Surveyor"/>
+                        </button>
+                    </div>
+
+                    <div class="oe_title">
+                        <label for="name" class="oe_edit_only" string="Nomor Commercial Invoice"/>
+                        <h1><field name="name" placeholder="Misal: INV-2025/XYZ-001" 
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/></h1>
+                    </div>
+                    
+                    <field name="request_id" invisible="1"/>
+
+                    <group>
+                        <group string="Pihak Terkait (Entities)">
+                            <field name="partner_id" options="{'no_create': True}" 
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="supplier_id" options="{'no_create': True}" 
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="owner_id" options="{'no_create': True}" 
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                        </group>
+                        <group string="Info Dokumen">
+                            <field name="doc_type_id" options="{'no_create': True}" 
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="doc_date" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="office_id" options="{'no_create': True}" 
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page string="Detail Barang">
+                            <field name="line_ids" attrs="{'readonly': [('state', '!=', 'draft')]}">
+                                <tree editable="bottom">
+                                    <field name="hs_code" optional="show" force_save="1"/>
+                                    <field name="product_id" options="{'no_create': True, 'no_quick_create': True}"/>
+                                    <field name="country_code_id" optional="hide"/>
+                                    
+                                    <field name="quota_detail_id" invisible="1"/>
+                                    <field name="quota_header_name" string="Gunakan PI" readonly="1" options="{'no_open': True}" force_save="1"/>
+                                    
+                                    <field name="quota_visual_status" invisible="1"/> 
+
+                                    <button name="action_search_quota" 
+                                            type="object" 
+                                            icon="fa-search" 
+                                            class="btn-primary" 
+                                            title="Cari Kuota (PI)"/>
+                                    
+                                    <field name="quota_remaining" 
+                                           string="Sisa Saldo" 
+                                           optional="show" 
+                                           decoration-danger="quota_visual_status == 'over'" 
+                                           decoration-bf="quota_visual_status == 'over'"/>
+                                    
+                                    <field name="qty_invoice" sum="Total Qty"/>
+                                    <field name="uom_id"/>
+                                    
+                                    <field name="price_unit"/>
+                                    <field name="price_subtotal" sum="Total FOB" decoration-bf="1"/>
+                                    
+                                    <field name="bruto" string="Bruto (Kg)" optional="hide" sum="Total Bruto"/>
+                                    <field name="netto" string="Netto (Kg)" optional="hide" sum="Total Netto"/>
+                                    <field name="volume" string="Vol (m3)" optional="hide"/>
+                                    
+                                    <field name="package_qty" optional="hide" sum="Total Pkg"/>
+                                    <field name="package_type_id" optional="hide"/>
+                                </tree>
+                            </field>
+                        </page>
+
+                        <page string="Nilai Pabean (Valuation)">
+                            <group>
+                                <group string="Mata Uang &amp; Incoterms">
+                                    <field name="valuta_id" options="{'no_create': True}" 
+                                        attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="ndpbm" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="incoterm_id" options="{'no_create': True}" 
+                                        attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                </group>
+                                <group string="Kalkulasi CIF">
+                                    <field name="fob" widget="monetary" options="{'currency_field': 'valuta_id'}"/>
+                                    
+                                    <field name="freight" 
+                                        widget="monetary" options="{'currency_field': 'valuta_id'}"
+                                        attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                        
+                                    <field name="insurance" 
+                                        widget="monetary" options="{'currency_field': 'valuta_id'}"
+                                        attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                        
+                                    <field name="other_charges" 
+                                        widget="monetary" options="{'currency_field': 'valuta_id'}"
+                                        attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    
+                                    <div class="oe_subtotal_footer_separator oe_inline">
+                                        <label for="cif"/>
+                                    </div>
+                                    <field name="cif" nolabel="1" class="oe_subtotal_footer_separator" 
+                                        widget="monetary" options="{'currency_field': 'valuta_id'}"/>
+                                </group>
+                            </group>
+                        </page>
+
+                        <page string="Logistik &amp; Fisik">
+                            <group>
+                                <group string="Pelabuhan">
+                                    <field name="loading_port_id" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="transit_port_id" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="discharge_port_id" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                </group>
+                                <group string="Total Kemasan &amp; Berat">
+                                    <field name="package_qty" 
+                                           attrs="{'readonly': [('state', '!=', 'draft')]}" 
+                                           force_save="1"/>
+                                           
+                                    <field name="package_type_id" 
+                                           attrs="{'readonly': [('state', '!=', 'draft')]}" 
+                                           force_save="1"/>
+                                           
+                                    <separator/>
+                                    
+                                    <field name="total_bruto" 
+                                           attrs="{'readonly': [('state', '!=', 'draft')]}" 
+                                           force_save="1"/>
+                                           
+                                    <field name="total_netto" 
+                                           attrs="{'readonly': [('state', '!=', 'draft')]}"
+                                           force_save="1"/>
+                                           
+                                    <field name="total_volume" 
+                                           attrs="{'readonly': [('state', '!=', 'draft')]}"
+                                           force_save="1"/>
+                                </group>
+                            </group>
+                        </page>
+                        
+                        <page string="Alamat Pihak">
+                            <group>
+                                <field name="partner_address"/>
+                                <field name="supplier_address"/>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_master_invoice" model="ir.actions.act_window">
+        <field name="name">Master Commercial Invoice</field>
+        <field name="res_model">master.invoice</field>
+        <field name="view_mode">tree,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Buat Master Invoice Baru
+            </p>
+            <p>
+                Rekam data Commercial Invoice dari Supplier di sini.
+                Data ini akan menjadi dasar pengajuan VO dan PIB.
+            </p>
+        </field>
+    </record>
+
+</odoo>
